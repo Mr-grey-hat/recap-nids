@@ -1,0 +1,517 @@
+# Standardised flow features (35), computed by stages/features.py from the NFStream columns of each flow.
+name: common_flow
+n_features: 35
+producer:
+  software: NFStream 6.5.3
+  accounting_mode: 0
+  accounting_mode_meaning: packet size = captured link-layer frame length
+  idle_timeout_s: 120
+  active_timeout_s: 1800
+  statistical_analysis: true
+  timestamps: packet timestamps are truncated to integer milliseconds by NFStream; durations and inter-arrival times are integer ms
+  iat_naming: '*_iat_*_ms here equals NFStream *_piat_ms (packet inter-arrival time)'
+link_layer:
+  target: 'Ethernet II frame length: 14-byte header, no FCS; trailer padding included when the capture recorded it'
+  CICIDS2017: native Ethernet, unchanged
+  CSE_CIC_IDS2018: native Ethernet, unchanged
+  CIC_DDoS2019: native Ethernet, unchanged
+  CIC_IoT2023: native Ethernet, unchanged
+  UNSW_NB15: 'Linux cooked capture (16-byte header) normalised to the Ethernet equivalent: per-packet lengths minus 2 bytes, so byte
+    totals minus 2 x packets and min/max/mean minus 2 when the direction has packets; standard deviations, inter-arrival times and flags
+    unchanged (see sll_transform per feature)'
+missing_values:
+  tcp_flags: NULL for non-TCP flows (flag undefined); 0 is a real zero for TCP flows
+  absent_direction: NFStream reports 0 for the length, inter-arrival and duration statistics of a direction without packets (or with
+    too few packets for a standard deviation); the values are kept as produced, use <dir>_packets to tell them apart
+risk_classes:
+  SAFE: a behavioural statistic of the flow, computed identically for every dataset
+  SHORTCUT_RISK: the value can encode the capture point or the service rather than the behaviour (trailer padding, link-layer accounting,
+    protocol inference); use with care across captures
+columns:
+  identity:
+  - canonical_flow_id
+  provenance:
+    feature_availability: AVAILABLE for every rebuilt flow
+    link_layer_source: ETHERNET_NATIVE, or LINUX_SLL_CORRECTED_TO_ETHERNET for UNSW-NB15
+features:
+- name: protocol
+  nfstream_field: protocol
+  dtype: int64
+  units: IANA IP protocol number
+  layer: network
+  direction: flow
+  aggregation: key attribute
+  definition: IP protocol number of the flow 5-tuple (6=TCP, 17=UDP, 1=ICMP, ...).
+  missing: never NULL
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Behavioural attribute of the flow key; class balance per protocol is dataset-specific but the value is not a label or
+    identifier.
+- name: bidirectional_duration_ms
+  nfstream_field: bidirectional_duration_ms
+  dtype: int64
+  units: ms (integer)
+  layer: time
+  direction: bidirectional
+  aggregation: last_seen_ms - first_seen_ms
+  definition: 'bidirectional duration: last packet ms timestamp minus first packet ms timestamp of the flow (packet timestamps truncated
+    to integer ms by NFStream).'
+  missing: never NULL
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: src2dst_duration_ms
+  nfstream_field: src2dst_duration_ms
+  dtype: int64
+  units: ms (integer)
+  layer: time
+  direction: src2dst
+  aggregation: last_seen_ms - first_seen_ms
+  definition: 'src2dst duration: last packet ms timestamp minus first packet ms timestamp of the src2dst packets (packet timestamps
+    truncated to integer ms by NFStream).'
+  missing: 0 when the direction has no packet or a single packet (NFStream initial value); not NULL
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: dst2src_duration_ms
+  nfstream_field: dst2src_duration_ms
+  dtype: int64
+  units: ms (integer)
+  layer: time
+  direction: dst2src
+  aggregation: last_seen_ms - first_seen_ms
+  definition: 'dst2src duration: last packet ms timestamp minus first packet ms timestamp of the dst2src packets (packet timestamps
+    truncated to integer ms by NFStream).'
+  missing: 0 when the direction has no packet or a single packet (NFStream initial value); not NULL
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: src2dst_packets
+  nfstream_field: src2dst_packets
+  dtype: int64
+  units: packets
+  layer: link
+  direction: src2dst
+  aggregation: count of packets
+  definition: Number of packets in the src2dst direction of the flow.
+  missing: 0 when the direction is absent (true zero)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: dst2src_packets
+  nfstream_field: dst2src_packets
+  dtype: int64
+  units: packets
+  layer: link
+  direction: dst2src
+  aggregation: count of packets
+  definition: Number of packets in the dst2src direction of the flow.
+  missing: 0 when the direction is absent (true zero)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: src2dst_bytes
+  nfstream_field: src2dst_bytes
+  dtype: int64
+  units: bytes (Ethernet-normalised link layer)
+  layer: link (Ethernet frame length incl. 14-byte header, FCS excluded; padding included when captured)
+  direction: src2dst
+  aggregation: sum of per-packet frame length over the direction
+  definition: 'Sum over src2dst packets of the NFStream `raw_size` (accounting_mode=0: captured link-layer frame length).'
+  missing: 0 when the direction is absent (true zero)
+  protocols: all
+  sll_transform: 'UNSW only: value - 2 * <dir>_packets (SLL header 16 B -> Ethernet header 14 B, per packet)'
+  risk_class: SHORTCUT_RISK
+  risk_reason: Byte totals inherit the per-packet padding offset (small-packet floods count 60 bytes per packet in padded captures).
+    Frame length includes Ethernet trailer padding when the capture recorded it (for example a 60-byte minimum frame in CIC-IDS2017
+    and CIC-DDoS2019, 42 bytes in CSE-CIC-IDS2018), so the value partly reflects the capture point, not only the traffic.
+- name: dst2src_bytes
+  nfstream_field: dst2src_bytes
+  dtype: int64
+  units: bytes (Ethernet-normalised link layer)
+  layer: link (Ethernet frame length incl. 14-byte header, FCS excluded; padding included when captured)
+  direction: dst2src
+  aggregation: sum of per-packet frame length over the direction
+  definition: 'Sum over dst2src packets of the NFStream `raw_size` (accounting_mode=0: captured link-layer frame length).'
+  missing: 0 when the direction is absent (true zero)
+  protocols: all
+  sll_transform: 'UNSW only: value - 2 * <dir>_packets (SLL header 16 B -> Ethernet header 14 B, per packet)'
+  risk_class: SHORTCUT_RISK
+  risk_reason: Byte totals inherit the per-packet padding offset (small-packet floods count 60 bytes per packet in padded captures).
+    Frame length includes Ethernet trailer padding when the capture recorded it (for example a 60-byte minimum frame in CIC-IDS2017
+    and CIC-DDoS2019, 42 bytes in CSE-CIC-IDS2018), so the value partly reflects the capture point, not only the traffic.
+- name: src2dst_packet_len_min
+  nfstream_field: src2dst_min_ps
+  dtype: int64
+  units: bytes (Ethernet-normalised link layer)
+  layer: link
+  direction: src2dst
+  aggregation: minimum of per-packet frame length over the direction
+  definition: minimum of per-packet link-layer frame length in the src2dst direction.
+  missing: 0 when the direction has no packet (NFStream initial value; disambiguate with <dir>_packets)
+  protocols: all
+  sll_transform: 'UNSW only: value - 2 when <dir>_packets > 0 (else unchanged 0)'
+  risk_class: SHORTCUT_RISK
+  risk_reason: The minimum and mean frame length depend on trailer padding and link-layer accounting. Frame length includes Ethernet
+    trailer padding when the capture recorded it (for example a 60-byte minimum frame in CIC-IDS2017 and CIC-DDoS2019, 42 bytes in CSE-CIC-IDS2018),
+    so the value partly reflects the capture point, not only the traffic.
+- name: src2dst_packet_len_max
+  nfstream_field: src2dst_max_ps
+  dtype: int64
+  units: bytes (Ethernet-normalised link layer)
+  layer: link
+  direction: src2dst
+  aggregation: maximum of per-packet frame length over the direction
+  definition: maximum of per-packet link-layer frame length in the src2dst direction.
+  missing: 0 when the direction has no packet (NFStream initial value; disambiguate with <dir>_packets)
+  protocols: all
+  sll_transform: 'UNSW only: value - 2 when <dir>_packets > 0 (else unchanged 0)'
+  risk_class: SAFE
+  risk_reason: Affected by padding only for tiny-packet flows (max) or marginally (std); primarily reflects traffic behaviour.
+- name: src2dst_packet_len_std
+  nfstream_field: src2dst_stddev_ps
+  dtype: double
+  units: bytes (Ethernet-normalised link layer)
+  layer: link
+  direction: src2dst
+  aggregation: sample standard deviation (ddof=1) of per-packet frame length over the direction
+  definition: sample standard deviation (ddof=1) of per-packet link-layer frame length in the src2dst direction.
+  std_convention: 'sample (ddof=1): sqrt(M2 / (n - 1)); 0.0 when n < 2 (NFStream initial value)'
+  missing: 0.0 when fewer than 2 packets in the direction
+  protocols: all
+  sll_transform: none (variance is shift-invariant)
+  risk_class: SAFE
+  risk_reason: Affected by padding only for tiny-packet flows (max) or marginally (std); primarily reflects traffic behaviour.
+- name: dst2src_packet_len_min
+  nfstream_field: dst2src_min_ps
+  dtype: int64
+  units: bytes (Ethernet-normalised link layer)
+  layer: link
+  direction: dst2src
+  aggregation: minimum of per-packet frame length over the direction
+  definition: minimum of per-packet link-layer frame length in the dst2src direction.
+  missing: 0 when the direction has no packet (NFStream initial value; disambiguate with <dir>_packets)
+  protocols: all
+  sll_transform: 'UNSW only: value - 2 when <dir>_packets > 0 (else unchanged 0)'
+  risk_class: SHORTCUT_RISK
+  risk_reason: The minimum and mean frame length depend on trailer padding and link-layer accounting. Frame length includes Ethernet
+    trailer padding when the capture recorded it (for example a 60-byte minimum frame in CIC-IDS2017 and CIC-DDoS2019, 42 bytes in CSE-CIC-IDS2018),
+    so the value partly reflects the capture point, not only the traffic.
+- name: dst2src_packet_len_max
+  nfstream_field: dst2src_max_ps
+  dtype: int64
+  units: bytes (Ethernet-normalised link layer)
+  layer: link
+  direction: dst2src
+  aggregation: maximum of per-packet frame length over the direction
+  definition: maximum of per-packet link-layer frame length in the dst2src direction.
+  missing: 0 when the direction has no packet (NFStream initial value; disambiguate with <dir>_packets)
+  protocols: all
+  sll_transform: 'UNSW only: value - 2 when <dir>_packets > 0 (else unchanged 0)'
+  risk_class: SAFE
+  risk_reason: Affected by padding only for tiny-packet flows (max) or marginally (std); primarily reflects traffic behaviour.
+- name: dst2src_packet_len_std
+  nfstream_field: dst2src_stddev_ps
+  dtype: double
+  units: bytes (Ethernet-normalised link layer)
+  layer: link
+  direction: dst2src
+  aggregation: sample standard deviation (ddof=1) of per-packet frame length over the direction
+  definition: sample standard deviation (ddof=1) of per-packet link-layer frame length in the dst2src direction.
+  std_convention: 'sample (ddof=1): sqrt(M2 / (n - 1)); 0.0 when n < 2 (NFStream initial value)'
+  missing: 0.0 when fewer than 2 packets in the direction
+  protocols: all
+  sll_transform: none (variance is shift-invariant)
+  risk_class: SAFE
+  risk_reason: Affected by padding only for tiny-packet flows (max) or marginally (std); primarily reflects traffic behaviour.
+- name: bidirectional_iat_min_ms
+  nfstream_field: bidirectional_min_piat_ms
+  dtype: int64
+  units: ms (integer-valued)
+  layer: time
+  direction: bidirectional
+  aggregation: minimum of inter-arrival times between consecutive packets of the flow (both directions)
+  definition: minimum of consecutive-packet IAT (bidirectional); packet timestamps are truncated to integer ms before differencing,
+    so IATs are integer ms.
+  missing: 0 when fewer than 2 packets in the scope (NFStream initial value)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: bidirectional_iat_max_ms
+  nfstream_field: bidirectional_max_piat_ms
+  dtype: int64
+  units: ms (integer-valued)
+  layer: time
+  direction: bidirectional
+  aggregation: maximum of inter-arrival times between consecutive packets of the flow (both directions)
+  definition: maximum of consecutive-packet IAT (bidirectional); packet timestamps are truncated to integer ms before differencing,
+    so IATs are integer ms.
+  missing: 0 when fewer than 2 packets in the scope (NFStream initial value)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: bidirectional_iat_std_ms
+  nfstream_field: bidirectional_stddev_piat_ms
+  dtype: double
+  units: ms (integer-valued)
+  layer: time
+  direction: bidirectional
+  aggregation: sample standard deviation (ddof=1) of inter-arrival times between consecutive packets of the flow (both directions)
+  definition: sample standard deviation (ddof=1) of consecutive-packet IAT (bidirectional); packet timestamps are truncated to integer
+    ms before differencing, so IATs are integer ms.
+  std_convention: sample (ddof=1) over the n - 1 inter-arrival times; 0.0 when there are fewer than 2 inter-arrival times
+  missing: 0 when fewer than 2 packets in the scope (NFStream initial value)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: src2dst_iat_min_ms
+  nfstream_field: src2dst_min_piat_ms
+  dtype: int64
+  units: ms (integer-valued)
+  layer: time
+  direction: src2dst
+  aggregation: minimum of inter-arrival times between consecutive packets of the src2dst direction
+  definition: minimum of consecutive-packet IAT (src2dst); packet timestamps are truncated to integer ms before differencing, so IATs
+    are integer ms.
+  missing: 0 when fewer than 2 packets in the scope (NFStream initial value)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: src2dst_iat_max_ms
+  nfstream_field: src2dst_max_piat_ms
+  dtype: int64
+  units: ms (integer-valued)
+  layer: time
+  direction: src2dst
+  aggregation: maximum of inter-arrival times between consecutive packets of the src2dst direction
+  definition: maximum of consecutive-packet IAT (src2dst); packet timestamps are truncated to integer ms before differencing, so IATs
+    are integer ms.
+  missing: 0 when fewer than 2 packets in the scope (NFStream initial value)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: src2dst_iat_std_ms
+  nfstream_field: src2dst_stddev_piat_ms
+  dtype: double
+  units: ms (integer-valued)
+  layer: time
+  direction: src2dst
+  aggregation: sample standard deviation (ddof=1) of inter-arrival times between consecutive packets of the src2dst direction
+  definition: sample standard deviation (ddof=1) of consecutive-packet IAT (src2dst); packet timestamps are truncated to integer ms
+    before differencing, so IATs are integer ms.
+  std_convention: sample (ddof=1) over the n - 1 inter-arrival times; 0.0 when there are fewer than 2 inter-arrival times
+  missing: 0 when fewer than 2 packets in the scope (NFStream initial value)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: dst2src_iat_min_ms
+  nfstream_field: dst2src_min_piat_ms
+  dtype: int64
+  units: ms (integer-valued)
+  layer: time
+  direction: dst2src
+  aggregation: minimum of inter-arrival times between consecutive packets of the dst2src direction
+  definition: minimum of consecutive-packet IAT (dst2src); packet timestamps are truncated to integer ms before differencing, so IATs
+    are integer ms.
+  missing: 0 when fewer than 2 packets in the scope (NFStream initial value)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: dst2src_iat_max_ms
+  nfstream_field: dst2src_max_piat_ms
+  dtype: int64
+  units: ms (integer-valued)
+  layer: time
+  direction: dst2src
+  aggregation: maximum of inter-arrival times between consecutive packets of the dst2src direction
+  definition: maximum of consecutive-packet IAT (dst2src); packet timestamps are truncated to integer ms before differencing, so IATs
+    are integer ms.
+  missing: 0 when fewer than 2 packets in the scope (NFStream initial value)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: dst2src_iat_std_ms
+  nfstream_field: dst2src_stddev_piat_ms
+  dtype: double
+  units: ms (integer-valued)
+  layer: time
+  direction: dst2src
+  aggregation: sample standard deviation (ddof=1) of inter-arrival times between consecutive packets of the dst2src direction
+  definition: sample standard deviation (ddof=1) of consecutive-packet IAT (dst2src); packet timestamps are truncated to integer ms
+    before differencing, so IATs are integer ms.
+  std_convention: sample (ddof=1) over the n - 1 inter-arrival times; 0.0 when there are fewer than 2 inter-arrival times
+  missing: 0 when fewer than 2 packets in the scope (NFStream initial value)
+  protocols: all
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: Timing/count statistic of the flow; measured identically by NFStream across datasets (integer ms).
+- name: src2dst_syn_count
+  nfstream_field: src2dst_syn_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: src2dst
+  aggregation: number of src2dst packets with the TCP SYN flag set
+  definition: Count of src2dst packets whose TCP flags include SYN.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: src2dst_ack_count
+  nfstream_field: src2dst_ack_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: src2dst
+  aggregation: number of src2dst packets with the TCP ACK flag set
+  definition: Count of src2dst packets whose TCP flags include ACK.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: src2dst_fin_count
+  nfstream_field: src2dst_fin_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: src2dst
+  aggregation: number of src2dst packets with the TCP FIN flag set
+  definition: Count of src2dst packets whose TCP flags include FIN.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: src2dst_rst_count
+  nfstream_field: src2dst_rst_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: src2dst
+  aggregation: number of src2dst packets with the TCP RST flag set
+  definition: Count of src2dst packets whose TCP flags include RST.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: src2dst_psh_count
+  nfstream_field: src2dst_psh_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: src2dst
+  aggregation: number of src2dst packets with the TCP PSH flag set
+  definition: Count of src2dst packets whose TCP flags include PSH.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: src2dst_urg_count
+  nfstream_field: src2dst_urg_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: src2dst
+  aggregation: number of src2dst packets with the TCP URG flag set
+  definition: Count of src2dst packets whose TCP flags include URG.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: dst2src_syn_count
+  nfstream_field: dst2src_syn_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: dst2src
+  aggregation: number of dst2src packets with the TCP SYN flag set
+  definition: Count of dst2src packets whose TCP flags include SYN.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: dst2src_ack_count
+  nfstream_field: dst2src_ack_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: dst2src
+  aggregation: number of dst2src packets with the TCP ACK flag set
+  definition: Count of dst2src packets whose TCP flags include ACK.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: dst2src_fin_count
+  nfstream_field: dst2src_fin_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: dst2src
+  aggregation: number of dst2src packets with the TCP FIN flag set
+  definition: Count of dst2src packets whose TCP flags include FIN.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: dst2src_rst_count
+  nfstream_field: dst2src_rst_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: dst2src
+  aggregation: number of dst2src packets with the TCP RST flag set
+  definition: Count of dst2src packets whose TCP flags include RST.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: dst2src_psh_count
+  nfstream_field: dst2src_psh_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: dst2src
+  aggregation: number of dst2src packets with the TCP PSH flag set
+  definition: Count of dst2src packets whose TCP flags include PSH.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.
+- name: dst2src_urg_count
+  nfstream_field: dst2src_urg_packets
+  dtype: int64
+  units: packets
+  layer: transport (TCP header)
+  direction: dst2src
+  aggregation: number of dst2src packets with the TCP URG flag set
+  definition: Count of dst2src packets whose TCP flags include URG.
+  missing: NULL when protocol != 6 (flag undefined); 0 is a real zero for TCP flows
+  protocols: TCP only (NULL otherwise)
+  sll_transform: none
+  risk_class: SAFE
+  risk_reason: TCP flag counter; NULL for non-TCP (undefined), so missingness equals protocol != 6.

@@ -1,0 +1,64 @@
+# IP-layer length features (15), computed by stages/l3.py from a second NFStream pass with IP-layer packet sizes.
+name: l3_length
+n_features: 15
+producer:
+  software: NFStream 6.5.3
+  accounting_mode: 1
+  accounting_mode_meaning: packet size = IP-layer length
+  other_parameters: 'as the flow pass: same capture repair, TCP connection split, timeouts and dissection settings'
+join: the IP-layer pass reads the same packets in the same order, so its NFStream ids coincide with the flow pass unit by unit; every
+  joined pair must agree on the directed 5-tuple, first/last ms and packet count
+availability:
+  l3_availability: AVAILABLE, or UNAVAILABLE_ID_MISMATCH for every flow of a capture unit whose two passes disagree on any pair or on
+    the flow count; values are never changed or imputed
+ip_size_convention:
+  ipv4: 'IPv4 total length: includes the IPv4 header and the payload'
+  ipv6: 'IPv6 payload length: excludes the 40-byte fixed header, includes extension headers and the upper-layer payload'
+  comparing_ipv4_and_ipv6: add 40 bytes per IPv6 packet before pooling IPv4 and IPv6 lengths (bytes_l3 + 40 x packets; min/max/mean
+    + 40; std unchanged)
+features:
+- name: bidirectional_bytes_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: src2dst_bytes_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: dst2src_bytes_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: bidirectional_packet_len_min_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: bidirectional_packet_len_max_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: bidirectional_packet_len_mean_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: bidirectional_packet_len_std_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: src2dst_packet_len_min_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: src2dst_packet_len_max_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: src2dst_packet_len_mean_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: src2dst_packet_len_std_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: dst2src_packet_len_min_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: dst2src_packet_len_max_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: dst2src_packet_len_mean_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE
+- name: dst2src_packet_len_std_l3
+  dtype: double
+  missing: NULL when l3_availability is not AVAILABLE

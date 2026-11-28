@@ -1,0 +1,17 @@
+# Exact versions that produced the labels pack. NFStream defines the flow ids (canonical_flow_id = sha256(dataset, unit, NFStream id)),
+# so another NFStream version can change the ids and the labels would no longer join (stages/extract.py refuses other versions).
+name: recap-nids
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11.16
+  - libpcap=1.10.6
+  - libarchive=3.7.7        # bsdtar, for the CSE-CIC-IDS2018 day shipped as pcap.rar
+  - pip
+  - pip:
+      - nfstream==6.5.3
+      - duckdb==1.5.5
+      - pyarrow==19.0.0
+      - pandas==3.0.5
+      - numpy==2.4.6
+      - pyyaml==6.0.3

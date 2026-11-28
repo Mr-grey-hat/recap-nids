@@ -1,0 +1,263 @@
+# Causal 60-second host and pair context (21 features), computed by stages/context.py (recap_nids/context_stream.py).
+# The article's "22 context features" are these 21 window features plus the metadata flag ctx_history_truncated.
+name: context
+n_features: 21
+model_features: 22
+prediction_time: t = start time (us) of the current flow
+window: '[t - 60 s, t), half-open (60,000,000 us)'
+chronology:
+  rule: flows are ordered within one chronology (catalogue column chron); a chronology is computed only when all of its capture units
+    were extracted
+  CICIDS2017: one capture day
+  CSE_CIC_IDS2018: one capture day, all host captures of the day together
+  CIC_DDoS2019: one capture day group (01-12 or 03-11), all capture files merged in time order
+  UNSW_NB15: one capture date folder, all capture files merged in time order
+  CIC_IoT2023: each capture file is its own chronology
+  duplicate_captures: byte-identical copies of a capture get context rows but are left out of the history of every other flow
+ordering_key: (start time us, canonical_flow_id), ascending
+causality:
+- STARTED features use only flows that started in the window (their start is observable at t); volumes of flows still in progress are
+  never used
+- COMPLETED features use only flows that ended in the window; their totals are fully observed before t
+- flows that start (or end) exactly at t are left out, so flows with equal timestamps never see each other; the current flow is never
+  included
+inputs: source/destination address, destination port, start/end time (identity); packets, bytes, SYN/RST counts and duration (common_flow)
+missing_values: an empty window gives true 0 counts; the mean and the gap are NULL when no flow qualifies
+metadata_columns:
+  ctx_availability: AVAILABLE for every row
+  ctx_history_truncated: true when the window reaches before the first flow of the chronology (t - first start < 60 s); used as the
+    22nd context feature in the article's experiments
+  ctx_chronology_id: chronology key; an identifier, never a model feature
+risk_classes:
+  SAFE: a behavioural statistic of the flow, computed identically for every dataset
+  SHORTCUT_RISK: the value can encode the capture point or the service rather than the behaviour (trailer padding, link-layer accounting,
+    protocol inference); use with care across captures
+features:
+- name: ctx60_st_src_flow_count
+  group: STARTED
+  entity: src
+  aggregation: count
+  definition: Number of flows with the same src_ip as the current flow among flows with start_time_us in [t-60s, t) (started before
+    t; may still be in progress; only start time used).
+  missing: 0 when none (true zero)
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_st_src_unique_dst_ip_count
+  group: STARTED
+  entity: src
+  aggregation: count distinct dst_ip
+  definition: Distinct dst_ip among flows with the same src_ip as the current flow, flows with start_time_us in [t-60s, t) (started
+    before t; may still be in progress; only start time used).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_st_src_unique_dst_port_count
+  group: STARTED
+  entity: src
+  aggregation: count distinct dst_port
+  definition: Distinct non-NULL dst_port among flows with the same src_ip as the current flow, flows with start_time_us in [t-60s, t)
+    (started before t; may still be in progress; only start time used). Flows without a destination port (port-less protocols) do not
+    contribute a port.
+  missing: 0 when none; NULL ports are ignored (COUNT DISTINCT semantics), not counted as 0
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_st_dst_flow_count
+  group: STARTED
+  entity: dst
+  aggregation: count
+  definition: Number of flows with the same dst_ip as the current flow among flows with start_time_us in [t-60s, t) (started before
+    t; may still be in progress; only start time used).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_st_dst_unique_src_ip_count
+  group: STARTED
+  entity: dst
+  aggregation: count distinct src_ip
+  definition: Distinct src_ip among flows with the same dst_ip as the current flow, flows with start_time_us in [t-60s, t) (started
+    before t; may still be in progress; only start time used).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_st_pair_flow_count
+  group: STARTED
+  entity: pair
+  aggregation: count
+  definition: Number of flows with the same directed (src_ip, dst_ip) pair among flows with start_time_us in [t-60s, t) (started before
+    t; may still be in progress; only start time used).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_st_pair_last_start_gap_ms
+  group: STARTED
+  entity: pair
+  aggregation: t - max(start_time_us) in ms
+  definition: Milliseconds from the most recent start of a flow with the same directed (src_ip, dst_ip) pair in the window to t.
+  missing: NULL when no such flow in the window
+  dtype: double
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_src_flow_count
+  group: COMPLETED
+  entity: src
+  aggregation: count
+  definition: Number of flows with the same src_ip as the current flow among flows with end_time_us in [t-60s, t) (fully observed before
+    t; volumes are their final totals).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_src_packet_count
+  group: COMPLETED
+  entity: src
+  aggregation: sum(src2dst_packets+dst2src_packets)
+  definition: Total packets of flows with the same src_ip as the current flow among flows with end_time_us in [t-60s, t) (fully observed
+    before t; volumes are their final totals).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_src_byte_count
+  group: COMPLETED
+  entity: src
+  aggregation: sum(src2dst_bytes+dst2src_bytes)
+  definition: Total Ethernet-normalised link-layer bytes of flows with the same src_ip as the current flow among flows with end_time_us
+    in [t-60s, t) (fully observed before t; volumes are their final totals).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SHORTCUT_RISK
+  risk_reason: Sums link-layer bytes, inheriting the padding/vantage offset of the common flow byte totals.
+- name: ctx60_ce_src_syn_count
+  group: COMPLETED
+  entity: src
+  aggregation: sum(src2dst_syn_count+dst2src_syn_count) over TCP flows
+  definition: Total TCP SYN packets of flows with the same src_ip as the current flow among flows with end_time_us in [t-60s, t) (fully
+    observed before t; volumes are their final totals); non-TCP flows contribute 0 (flag undefined = no SYN).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_src_rst_count
+  group: COMPLETED
+  entity: src
+  aggregation: sum(src2dst_rst_count+dst2src_rst_count) over TCP flows
+  definition: Total TCP RST packets of flows with the same src_ip as the current flow among flows with end_time_us in [t-60s, t) (fully
+    observed before t; volumes are their final totals); non-TCP flows contribute 0.
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_dst_flow_count
+  group: COMPLETED
+  entity: dst
+  aggregation: count
+  definition: Number of flows with the same dst_ip as the current flow among flows with end_time_us in [t-60s, t) (fully observed before
+    t; volumes are their final totals).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_dst_packet_count
+  group: COMPLETED
+  entity: dst
+  aggregation: sum(src2dst_packets+dst2src_packets)
+  definition: Total packets of flows with the same dst_ip as the current flow among flows with end_time_us in [t-60s, t) (fully observed
+    before t; volumes are their final totals).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_dst_byte_count
+  group: COMPLETED
+  entity: dst
+  aggregation: sum(src2dst_bytes+dst2src_bytes)
+  definition: Total Ethernet-normalised link-layer bytes of flows with the same dst_ip as the current flow among flows with end_time_us
+    in [t-60s, t) (fully observed before t; volumes are their final totals).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SHORTCUT_RISK
+  risk_reason: Sums link-layer bytes, inheriting the padding/vantage offset of the common flow byte totals.
+- name: ctx60_ce_dst_syn_count
+  group: COMPLETED
+  entity: dst
+  aggregation: sum(src2dst_syn_count+dst2src_syn_count) over TCP flows
+  definition: Total TCP SYN packets of flows with the same dst_ip as the current flow among flows with end_time_us in [t-60s, t) (fully
+    observed before t; volumes are their final totals); non-TCP flows contribute 0 (flag undefined = no SYN).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_dst_rst_count
+  group: COMPLETED
+  entity: dst
+  aggregation: sum(src2dst_rst_count+dst2src_rst_count) over TCP flows
+  definition: Total TCP RST packets of flows with the same dst_ip as the current flow among flows with end_time_us in [t-60s, t) (fully
+    observed before t; volumes are their final totals); non-TCP flows contribute 0.
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_pair_flow_count
+  group: COMPLETED
+  entity: pair
+  aggregation: count
+  definition: Number of flows with the same directed (src_ip, dst_ip) pair among flows with end_time_us in [t-60s, t) (fully observed
+    before t; volumes are their final totals).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_pair_packet_count
+  group: COMPLETED
+  entity: pair
+  aggregation: sum packets
+  definition: Total packets of flows with the same directed (src_ip, dst_ip) pair among flows with end_time_us in [t-60s, t) (fully
+    observed before t; volumes are their final totals).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.
+- name: ctx60_ce_pair_byte_count
+  group: COMPLETED
+  entity: pair
+  aggregation: sum bytes
+  definition: Total link-layer bytes of flows with the same directed (src_ip, dst_ip) pair among flows with end_time_us in [t-60s, t)
+    (fully observed before t; volumes are their final totals).
+  missing: 0 when none
+  dtype: int64
+  risk_class: SHORTCUT_RISK
+  risk_reason: Sums link-layer bytes, inheriting the padding/vantage offset of the common flow byte totals.
+- name: ctx60_ce_pair_duration_mean_ms
+  group: COMPLETED
+  entity: pair
+  aggregation: mean(bidirectional_duration_ms)
+  definition: Mean bidirectional_duration_ms of flows with the same directed (src_ip, dst_ip) pair among flows with end_time_us in [t-60s,
+    t) (fully observed before t; volumes are their final totals).
+  missing: NULL when no such flow in the window
+  dtype: double
+  risk_class: SAFE
+  risk_reason: Causal windowed behaviour of the host/pair over the previous 60 s (no label or identifier content); values depend on
+    capture density but are computed identically across datasets.

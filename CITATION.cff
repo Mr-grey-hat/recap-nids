@@ -1,0 +1,50 @@
+cff-version: 1.2.0
+message: "If you use RECAP-NIDS, please cite the accompanying article, the RECAP-NIDS labels pack (Harvard Dataverse) and this rebuild package, together with the five original dataset papers."
+title: "RECAP-NIDS: five network intrusion detection datasets rebuilt from their packet captures"
+abstract: "RECAP-NIDS (REbuilt from CAPtures) rebuilds CIC-IDS2017, CSE-CIC-IDS2018, CIC-DDoS2019, UNSW-NB15 and CIC-IoT2023 from the publishers' packet captures and attaches publisher and evidence-based corrected labels, with their status and evidence, to every flow. The package is licensed under Apache-2.0 and the labels pack under CC BY-NC-SA 4.0."
+type: software
+version: "1.0.0"
+license: Apache-2.0
+repository-code: "https://github.com/Mr-grey-hat/recap-nids"
+authors:
+  - family-names: Gaur
+    given-names: Ateendra
+    affiliation: CSIR-NIDSA
+  - family-names: Singh
+    given-names: Aakash
+    affiliation: CSIR-NIDSA
+  - family-names: Kumar
+    given-names: V. Anil
+    affiliation: CSIR-NIDSA
+keywords:
+  - network intrusion detection
+  - datasets
+  - packet captures
+  - label quality
+references:
+  - type: dataset
+    title: "RECAP-NIDS labels pack: flow identities, labels and splits of five network intrusion detection datasets rebuilt from their packet captures"
+    authors:
+      - family-names: Gaur
+        given-names: Ateendra
+      - family-names: Singh
+        given-names: Aakash
+      - family-names: Kumar
+        given-names: V. Anil
+    publisher:
+      name: Harvard Dataverse
+    version: "1.0.0"
+    year: 2026
+    doi: "10.7910/DVN/MQPG4B"
+    url: "https://doi.org/10.7910/DVN/MQPG4B"
+    license: CC-BY-NC-SA-4.0
+  - type: article
+    title: "How far can we trust network intrusion benchmark datasets? A comprehensive audit from packets to labels"
+    authors:
+      - family-names: Gaur
+        given-names: Ateendra
+      - family-names: Singh
+        given-names: Aakash
+      - family-names: Kumar
+        given-names: V. Anil
+    status: submitted

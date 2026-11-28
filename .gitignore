@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+# work directories and downloaded data never belong in the repository
+work/
+*.work/
+recap_nids_labels/
+*.zip
+*.pcap
+*.parquet
